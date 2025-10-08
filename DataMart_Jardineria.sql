@@ -6,15 +6,15 @@ GO
 
 CREATE TABLE Dim_Producto (
     producto_key INT IDENTITY(1,1) PRIMARY KEY, -- Clave sustituta (surrogate key)
-    producto_id NVARCHAR(15) NOT NULL, -- CÛdigo original de la BD JardinerÌa (codigo_producto)
+    producto_id NVARCHAR(15) NOT NULL, -- C√≥digo original de la BD Jardiner√≠a (codigo_producto)
     nombre NVARCHAR(70) NOT NULL,
     categoria NVARCHAR(50) NOT NULL, -- Proveniente de categoria_producto
     dimensiones NVARCHAR(25) NULL,
     proveedor NVARCHAR(50) NULL,
     descripcion TEXT NULL,
-    -- Metadatos ˙tiles para el ETL
-    fecha_desde DATETIME NOT NULL DEFAULT GETDATE(), -- Cu·ndo se insertÛ este registro
-    fecha_hasta DATETIME NULL, -- Hasta cu·ndo fue v·lido (para manejo de cambios SCD Tipo 2)
+    -- Metadatos √∫tiles para el ETL
+    fecha_desde DATETIME NOT NULL DEFAULT GETDATE(), -- Cu√°ndo se insert√≥ este registro
+    fecha_hasta DATETIME NULL, -- Hasta cu√°ndo fue v√°lido (para manejo de cambios SCD Tipo 2)
     vigente BIT NOT NULL DEFAULT 1 -- Si es el registro actual
 );
 GO
@@ -73,7 +73,7 @@ CREATE TABLE Hechos_Ventas (
 );
 GO
 
--- Crear Ìndices para mejorar el rendimiento de las consultas
+-- Crear √≠ndices para mejorar el rendimiento de las consultas
 CREATE INDEX IX_Hechos_Ventas_Producto ON Hechos_Ventas (producto_key);
 CREATE INDEX IX_Hechos_Ventas_Tiempo ON Hechos_Ventas (tiempo_key);
 CREATE INDEX IX_Hechos_Ventas_Cliente ON Hechos_Ventas (cliente_key);
@@ -105,7 +105,7 @@ GROUP BY categoria
 ORDER BY cantidad_productos DESC;
 go
 
---AÒo con mas ventas
+--A√±o con mas ventas
 SELECT TOP 3
     t.ano,
     SUM(hv.cantidad) as total_unidades_vendidas,
@@ -125,24 +125,24 @@ CREATE OR ALTER PROCEDURE sp_Poblar_Dim_Tiempo
 AS
 BEGIN
     -- =============================================
-    -- DESCRIPCI”N: Pobla la dimensiÛn tiempo con un rango de fechas
-    -- TIPO: DimensiÛn de soporte (generada)
+    -- DESCRIPCI√ìN: Pobla la dimensi√≥n tiempo con un rango de fechas
+    -- TIPO: Dimensi√≥n de soporte (generada)
     -- ESTRATEGIA: Carga completa
     -- =============================================
 
-    -- Definir rango de fechas para generar la dimensiÛn tiempo
-    -- Esto cubre desde aÒos histÛricos hasta futuros para asegurar cobertura
+    -- Definir rango de fechas para generar la dimensi√≥n tiempo
+    -- Esto cubre desde a√±os hist√≥ricos hasta futuros para asegurar cobertura
     DECLARE @FechaInicio DATE = '2000-01-01';  
     DECLARE @FechaFin DATE = '2030-12-31';     
     DECLARE @FechaActual DATE = @FechaInicio;  
     
-    -- Iterar dÌa por dÌa atravÈs del rango de fechas
+    -- Iterar d√≠a por d√≠a atrav√©s del rango de fechas
     WHILE @FechaActual <= @FechaFin
     BEGIN
-        -- Verificar si la fecha ya existe en la dimensiÛn para evitar duplicados
+        -- Verificar si la fecha ya existe en la dimensi√≥n para evitar duplicados
         IF NOT EXISTS (SELECT 1 FROM Dim_Tiempo WHERE fecha = @FechaActual)
         BEGIN
-            -- Insertar nuevo registro en la dimensiÛn tiempo con todos los atributos derivados
+            -- Insertar nuevo registro en la dimensi√≥n tiempo con todos los atributos derivados
             INSERT INTO Dim_Tiempo (
                 fecha,          
                 dia,            
@@ -163,11 +163,11 @@ BEGIN
             );
         END
         
-        -- Avanzar al siguiente dÌa en el ciclo
+        -- Avanzar al siguiente d√≠a en el ciclo
         SET @FechaActual = DATEADD(DAY, 1, @FechaActual);
     END
     
-    PRINT 'DimensiÛn Tiempo poblada exitosamente.';
+    PRINT 'Dimensi√≥n Tiempo poblada exitosamente.';
 END
 GO
 
@@ -175,15 +175,15 @@ CREATE OR ALTER PROCEDURE sp_Poblar_Dim_Producto
 AS
 BEGIN
     -- =============================================
-    -- DESCRIPCI”N: Carga la dimensiÛn producto con manejo de cambios histÛricos (SCD Tipo 2)
-    -- TIPO: DimensiÛn con SCD Tipo 2
+    -- DESCRIPCI√ìN: Carga la dimensi√≥n producto con manejo de cambios hist√≥ricos (SCD Tipo 2)
+    -- TIPO: Dimensi√≥n con SCD Tipo 2
     -- ESTRATEGIA: MERGE para detectar cambios e insertar nuevas versiones
     -- =============================================
 
     -- Usar MERGE statement para manejar inserciones, actualizaciones y cambios SCD
     MERGE Dim_Producto AS target  -- Tabla destino (Data Mart)
     USING (
-        -- Consulta fuente que une producto con categorÌa para obtener datos transformados
+        -- Consulta fuente que une producto con categor√≠a para obtener datos transformados
         SELECT 
             p.CodigoProducto as producto_id,    
             p.nombre,                           
@@ -192,25 +192,25 @@ BEGIN
             p.proveedor,                        
             CAST(p.descripcion AS NVARCHAR(MAX)) as descripcion  -- Convertir TEXT a NVARCHAR(MAX)
         FROM Staging_Jardineria.dbo.STG_producto p
-        -- Unir con categorÌa para obtener la descripciÛn en lugar del ID
+        -- Unir con categor√≠a para obtener la descripci√≥n en lugar del ID
         JOIN Staging_Jardineria.dbo.STG_Categoria_producto cp 
-            ON p.Categoria = cp.Id_Categoria  -- Join por ID de categorÌa
+            ON p.Categoria = cp.Id_Categoria  -- Join por ID de categor√≠a
     ) AS source  -- Datos fuente desde Staging
-    -- CondiciÛn de match: misma clave natural y registro vigente
+    -- Condici√≥n de match: misma clave natural y registro vigente
     ON target.producto_id = source.producto_id AND target.vigente = 1
     
     -- CUANDO EXISTE EL REGISTRO Y HAY CAMBIOS (SCD Tipo 2)
-    -- AquÌ detectamos cambios en atributos y aplicamos SCD Tipo 2
+    -- Aqu√≠ detectamos cambios en atributos y aplicamos SCD Tipo 2
     WHEN MATCHED AND (
-        target.nombre <> source.nombre OR           -- CambiÛ el nombre
-        target.categoria <> source.categoria OR     -- CambiÛ la categorÌa
+        target.nombre <> source.nombre OR           -- Cambi√≥ el nombre
+        target.categoria <> source.categoria OR     -- Cambi√≥ la categor√≠a
         ISNULL(target.dimensiones, '') <> ISNULL(source.dimensiones, '') OR -- Cambiaron dimensiones
-        ISNULL(target.proveedor, '') <> ISNULL(source.proveedor, '') OR     -- CambiÛ el proveedor
-        ISNULL(CAST(target.descripcion AS NVARCHAR(MAX)), '') <> ISNULL(source.descripcion, '')  -- CambiÛ la descripciÛn
+        ISNULL(target.proveedor, '') <> ISNULL(source.proveedor, '') OR     -- Cambi√≥ el proveedor
+        ISNULL(CAST(target.descripcion AS NVARCHAR(MAX)), '') <> ISNULL(source.descripcion, '')  -- Cambi√≥ la descripci√≥n
     )
     -- Actualizar registro existente: marcar como no vigente y establecer fecha fin
     THEN UPDATE SET 
-        target.vigente = 0,             -- Marcar registro como histÛrico
+        target.vigente = 0,             -- Marcar registro como hist√≥rico
         target.fecha_hasta = GETDATE()  -- Establecer fecha de fin de vigencia
     
     -- CUANDO NO EXISTE EN DESTINO (NUEVO PRODUCTO)
@@ -237,7 +237,7 @@ BEGIN
         1                       
     );
     
-    PRINT 'DimensiÛn Producto poblada exitosamente con SCD Tipo 2.';
+    PRINT 'Dimensi√≥n Producto poblada exitosamente con SCD Tipo 2.';
 END
 GO
 
@@ -245,8 +245,8 @@ CREATE OR ALTER PROCEDURE sp_Poblar_Dim_Cliente
 AS
 BEGIN
     -- =============================================
-    -- DESCRIPCI”N: Carga la dimensiÛn cliente con manejo de cambios histÛricos (SCD Tipo 2)
-    -- TIPO: DimensiÛn con SCD Tipo 2
+    -- DESCRIPCI√ìN: Carga la dimensi√≥n cliente con manejo de cambios hist√≥ricos (SCD Tipo 2)
+    -- TIPO: Dimensi√≥n con SCD Tipo 2
     -- ESTRATEGIA: MERGE para detectar cambios en datos de clientes
     -- =============================================
 
@@ -264,7 +264,7 @@ BEGIN
             pais                            
         FROM Staging_Jardineria.dbo.STG_cliente  -- Fuente: staging
     ) AS source  -- Datos transformados desde staging
-    -- CondiciÛn de match: misma clave natural y registro vigente
+    -- Condici√≥n de match: misma clave natural y registro vigente
     ON target.cliente_id = source.cliente_id AND target.vigente = 1
     
     -- CUANDO EXISTE EL REGISTRO Y HAY CAMBIOS EN ATRIBUTOS (SCD Tipo 2)
@@ -277,13 +277,13 @@ BEGIN
         target.ciudad <> source.ciudad OR                     
         target.pais <> source.pais                           
     )
-    -- Actualizar registro existente: marcar como histÛrico (SCD Tipo 2)
+    -- Actualizar registro existente: marcar como hist√≥rico (SCD Tipo 2)
     THEN UPDATE SET 
         target.vigente = 0,         -- Marcar registro como no vigente
         target.fecha_hasta = GETDATE()  -- Establecer fecha de fin de vigencia
     
     -- CUANDO NO EXISTE EN DESTINO (NUEVO CLIENTE)
-    -- Insertar nuevo registro en la dimensiÛn
+    -- Insertar nuevo registro en la dimensi√≥n
     WHEN NOT MATCHED BY TARGET
     THEN INSERT (
         cliente_id,         
@@ -308,7 +308,7 @@ BEGIN
         1                           
     );
     
-    PRINT 'DimensiÛn Cliente poblada exitosamente con SCD Tipo 2.';
+    PRINT 'Dimensi√≥n Cliente poblada exitosamente con SCD Tipo 2.';
 END
 GO
 
@@ -316,8 +316,8 @@ CREATE OR ALTER PROCEDURE sp_Poblar_Dim_Pedido
 AS
 BEGIN
     -- =============================================
-    -- DESCRIPCI”N: Carga la dimensiÛn pedido con manejo de cambios histÛricos (SCD Tipo 2)
-    -- TIPO: DimensiÛn con SCD Tipo 2  
+    -- DESCRIPCI√ìN: Carga la dimensi√≥n pedido con manejo de cambios hist√≥ricos (SCD Tipo 2)
+    -- TIPO: Dimensi√≥n con SCD Tipo 2  
     -- ESTRATEGIA: MERGE para detectar cambios en estado y fechas de pedidos
     -- =============================================
 
@@ -333,7 +333,7 @@ BEGIN
             CAST(comentarios AS NVARCHAR(MAX)) as comentarios  -- Convertir TEXT a NVARCHAR(MAX)
         FROM Staging_Jardineria.dbo.STG_pedido  -- Fuente: staging
     ) AS source  -- Datos transformados desde staging
-    -- CondiciÛn de match: misma clave natural y registro vigente
+    -- Condici√≥n de match: misma clave natural y registro vigente
     ON target.pedido_id = source.pedido_id AND target.vigente = 1
     
     -- CUANDO EXISTE EL REGISTRO Y HAY CAMBIOS EN ATRIBUTOS (SCD Tipo 2)
@@ -342,15 +342,15 @@ BEGIN
         target.estado <> source.estado OR                    
         target.fecha_esperada <> source.fecha_esperada OR    
         target.fecha_entrega <> source.fecha_entrega OR      
-        ISNULL(CAST(target.comentarios AS NVARCHAR(MAX)), '') <> ISNULL(source.comentarios, '')  -- CambiÛ comentarios
+        ISNULL(CAST(target.comentarios AS NVARCHAR(MAX)), '') <> ISNULL(source.comentarios, '')  -- Cambi√≥ comentarios
     )
-    -- Actualizar registro existente: marcar como histÛrico (SCD Tipo 2)
+    -- Actualizar registro existente: marcar como hist√≥rico (SCD Tipo 2)
     THEN UPDATE SET 
         target.vigente = 0,         -- Marcar registro como no vigente
         target.fecha_hasta = GETDATE()  -- Establecer fecha de fin de vigencia
     
     -- CUANDO NO EXISTE EN DESTINO (NUEVO PEDIDO)
-    -- Insertar nuevo registro en la dimensiÛn pedido
+    -- Insertar nuevo registro en la dimensi√≥n pedido
     WHEN NOT MATCHED BY TARGET
     THEN INSERT (
         pedido_id,          
@@ -371,7 +371,7 @@ BEGIN
         1                       
     );
     
-    PRINT 'DimensiÛn Pedido poblada exitosamente con SCD Tipo 2.';
+    PRINT 'Dimensi√≥n Pedido poblada exitosamente con SCD Tipo 2.';
 END
 GO
 
@@ -379,9 +379,9 @@ CREATE OR ALTER PROCEDURE sp_Poblar_Hechos_Ventas
 AS
 BEGIN
     -- =============================================
-    -- DESCRIPCI”N: Carga la tabla de hechos de ventas uniendo todas las dimensiones
+    -- DESCRIPCI√ìN: Carga la tabla de hechos de ventas uniendo todas las dimensiones
     -- TIPO: Tabla de hechos
-    -- ESTRATEGIA: Carga incremental con prevenciÛn de duplicados
+    -- ESTRATEGIA: Carga incremental con prevenci√≥n de duplicados
     -- =============================================
 
     -- Insertar en la tabla de hechos uniendo con todas las dimensiones
@@ -405,11 +405,11 @@ BEGIN
         GETDATE() as fecha_carga  
     FROM Staging_Jardineria.dbo.STG_detalle_pedido dpd  -- Tabla de detalles (hechos en staging)
     
-    -- Unir con pedido para obtener informaciÛn de fecha y cliente
+    -- Unir con pedido para obtener informaci√≥n de fecha y cliente
     JOIN Staging_Jardineria.dbo.STG_pedido p 
         ON dpd.ID_pedido = p.ID_pedido  -- Join por ID de pedido
     
-    -- Unir con producto staging para obtener cÛdigo de producto (clave natural)
+    -- Unir con producto staging para obtener c√≥digo de producto (clave natural)
     JOIN Staging_Jardineria.dbo.STG_producto sp 
         ON dpd.ID_producto = sp.ID_producto
     
@@ -429,7 +429,7 @@ BEGIN
     JOIN Dim_Tiempo dt 
         ON p.fecha_pedido = dt.fecha
     
-    -- CondiciÛn para carga incremental: evitar insertar duplicados
+    -- Condici√≥n para carga incremental: evitar insertar duplicados
     WHERE NOT EXISTS (
         SELECT 1 FROM Hechos_Ventas hv 
         WHERE hv.producto_key = dp.producto_key   -- Mismo producto
@@ -440,7 +440,105 @@ BEGIN
 END
 GO
 
-CREATE OR ALTER PROCEDURE sp_Ejecutar_ETL_Completo
+CREATE OR ALTER PROCEDURE sp_Pruebas_Calidad_Datos
+AS
+BEGIN
+    DECLARE @Resultados TABLE (
+        Prueba NVARCHAR(100),
+        Resultado NVARCHAR(50),
+        Detalle NVARCHAR(500),
+        Fecha DATETIME DEFAULT GETDATE()
+    );
+
+    -- 1. PRUEBA: Integridad Referencial Completa
+    INSERT INTO @Resultados (Prueba, Resultado, Detalle)
+    SELECT 
+        'Integridad Referencial',
+        CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+        CONCAT('Registros hu√©rfanos: ', COUNT(*))
+    FROM (
+        -- Productos hu√©rfanos en hechos
+        SELECT hv.producto_key 
+        FROM Hechos_Ventas hv 
+        LEFT JOIN Dim_Producto dp ON hv.producto_key = dp.producto_key 
+        WHERE dp.producto_key IS NULL
+        UNION ALL
+        -- Tiempo hu√©rfano
+        SELECT hv.tiempo_key 
+        FROM Hechos_Ventas hv 
+        LEFT JOIN Dim_Tiempo dt ON hv.tiempo_key = dt.tiempo_key 
+        WHERE dt.tiempo_key IS NULL
+    ) hu√©rfanos;
+
+    -- 2. PRUEBA: Completitud de Datos Cr√≠ticos
+    INSERT INTO @Resultados (Prueba, Resultado, Detalle)
+    SELECT 
+        'Completitud Datos Cliente',
+        CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+        CONCAT('Clientes sin tel√©fono: ', COUNT(*))
+    FROM Dim_Cliente 
+    WHERE vigente = 1 AND (telefono IS NULL OR telefono = '');
+
+    -- 3. PRUEBA: Consistencia de Fechas
+    INSERT INTO @Resultados (Prueba, Resultado, Detalle)
+    SELECT 
+        'Consistencia Fechas Pedidos',
+        CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+        CONCAT('Pedidos con fecha entrega < fecha pedido: ', COUNT(*))
+    FROM Hechos_Ventas hv
+    JOIN Dim_Pedido dp ON hv.pedido_key = dp.pedido_key
+    JOIN Dim_Tiempo dt ON hv.tiempo_key = dt.tiempo_key
+    WHERE dp.fecha_entrega < dt.fecha AND dp.fecha_entrega IS NOT NULL;
+
+    -- 4. PRUEBA: Valores Negativos
+    INSERT INTO @Resultados (Prueba, Resultado, Detalle)
+    SELECT 
+        'Valores Positivos en Ventas',
+        CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+        CONCAT('Registros con valores negativos: ', COUNT(*))
+    FROM Hechos_Ventas 
+    WHERE cantidad < 0 OR precio_unidad < 0;
+
+    -- 5. PRUEBA: Unicidad de Claves
+    INSERT INTO @Resultados (Prueba, Resultado, Detalle)
+    SELECT 
+        'Unicidad Productos Vigentes',
+        CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+        CONCAT('Productos duplicados vigentes: ', COUNT(*))
+    FROM (
+        SELECT producto_id 
+        FROM Dim_Producto 
+        WHERE vigente = 1 
+        GROUP BY producto_id 
+        HAVING COUNT(*) > 1
+    ) duplicados;
+
+    -- 6. PRUEBA: Consistencia Categor√≠as
+    INSERT INTO @Resultados (Prueba, Resultado, Detalle)
+    SELECT 
+        'Categor√≠as V√°lidas',
+        CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+        CONCAT('Categor√≠as desconocidas: ', COUNT(*))
+    FROM Dim_Producto 
+    WHERE vigente = 1 AND categoria NOT IN ('Plantas', 'Flores', '√Årboles', 'Herramientas', 'Sustratos');
+
+    -- Mostrar resultados
+    SELECT * FROM @Resultados;
+
+    -- Resumen ejecutivo
+    DECLARE @TotalPruebas INT, @PruebasPass INT;
+    SELECT @TotalPruebas = COUNT(*), @PruebasPass = SUM(CASE WHEN Resultado = 'PASS' THEN 1 ELSE 0 END)
+    FROM @Resultados;
+
+    PRINT '=== RESUMEN CALIDAD DE DATOS ===';
+    PRINT CONCAT('Pruebas ejecutadas: ', @TotalPruebas);
+    PRINT CONCAT('Pruebas PASS: ', @PruebasPass);
+    PRINT CONCAT('Pruebas FAIL: ', @TotalPruebas - @PruebasPass);
+    PRINT CONCAT('Porcentaje √©xito: ', ROUND((@PruebasPass * 100.0 / @TotalPruebas), 2), '%');
+END
+GO
+    
+CREATE OR ALTER PROCEDURE Ejecutar_ETL_Completo
 AS
 BEGIN
     BEGIN TRY
@@ -461,8 +559,13 @@ BEGIN
         PRINT '5. Poblando Hechos_Ventas...';
         EXEC sp_Poblar_Hechos_Ventas;
         
+        -- Ejecutar prueba de calidad
+        PRINT '6. Ejecutando pruebas de calidad...';
+        EXEC sp_Pruebas_Calidad_Datos;
+       
+        
         COMMIT TRANSACTION;
-        PRINT 'ETL completado exitosamente.';
+        PRINT 'ETL y pruebas de calidad completados exitosamente.';
         
     END TRY
     BEGIN CATCH
@@ -475,7 +578,7 @@ GO
 
 -- Ejecutar ETL completo
 
-EXEC sp_Ejecutar_ETL_Completo;
+EXEC Ejecutar_ETL_Completo;
 GO
 
 -- Validar conteos
@@ -507,6 +610,6 @@ BACKUP DATABASE DataMart_Jardineria
 TO DISK = 'C:\Backups\DataMart_Jardineria_Full.bak' 
 WITH INIT, FORMAT,
 NAME = 'DataMart_Jardineria_Full_Backup',
-DESCRIPTION = 'Backup completo del Data Mart de JardinerÌa',
+DESCRIPTION = 'Backup completo del Data Mart de Jardiner√≠a',
 STATS = 10;
 GO
